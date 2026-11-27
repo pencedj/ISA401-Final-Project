@@ -1,0 +1,28 @@
+---
+title: "NFL Project"
+output: html_document
+date: "2026-11-27"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r}
+library(nflreadr)
+library(tidyverse)
+library(rvest)
+library(janitor)
+library(lubridate)
+library(httr2)
+library(knitr)
+
+seasons <- 2021:2025
+
+schedules <- load_schedules(seasons)
+
+View(schedules)
+
+load_pbp()
+```
+
