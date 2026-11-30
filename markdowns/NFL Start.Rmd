@@ -26,3 +26,205 @@ View(schedules)
 load_pbp()
 ```
 
+
+
+
+#INDOOR VS OUTDOOR
+```{r}
+
+home_environment <- schedules %>%
+  filter(game_type == "REG", location == "Home") %>%
+  mutate(environment = case_when(
+    roof %in% c("dome", "closed") ~ "Indoor",
+    roof %in% c("outdoors", "open") ~ "Outdoor"
+  )) %>%
+  group_by(season, home_team) %>%
+  summarise(
+    indoor_games = sum(environment == "Indoor", na.rm = TRUE),
+    outdoor_games = sum(environment == "Outdoor", na.rm = TRUE),
+    typical_environment = if_else(
+      indoor_games > outdoor_games, "Indoor", "Outdoor"
+    ),
+    .groups = "drop"
+  ) %>%
+  rename(team = home_team)
+
+View(home_environment)
+
+
+games <- schedules %>%
+  filter(game_type == "REG",
+         !is.na(home_score),
+         !is.na(away_score)) %>%
+  mutate(environment = case_when(
+    roof %in% c("dome", "closed") ~ "Indoor",
+    roof %in% c("outdoors", "open") ~ "Outdoor"
+  ))
+
+home_games <- games %>%
+  transmute(
+    season,
+    team = home_team,
+    environment,
+    result = case_when(
+      home_score > away_score ~ "W",
+      home_score < away_score ~ "L",
+      TRUE ~ "T"
+    )
+  )
+
+away_games <- games %>%
+  transmute(
+    season,
+    team = away_team,
+    environment,
+    result = case_when(
+      away_score > home_score ~ "W",
+      away_score < home_score ~ "L",
+      TRUE ~ "T"
+    )
+  )
+
+team_games <- bind_rows(home_games, away_games) %>%
+  left_join(home_environment, by = c("season", "team"))
+
+team_records <- team_games %>%
+  group_by(season, team, typical_environment, environment) %>%
+  summarise(
+    wins = sum(result == "W"),
+    losses = sum(result == "L"),
+    ties = sum(result == "T"),
+    games = n(),
+    win_pct = round((wins + 0.5 * ties) / games * 100, 1),
+    record = paste(wins, losses, ties, sep = "-"),
+    .groups = "drop"
+  ) %>%
+  select(season, team, typical_environment,
+         environment, record, win_pct) %>%
+  pivot_wider(
+    names_from = environment,
+    values_from = c(record, win_pct),
+    names_glue = "{environment}_{.value}"
+  ) %>%
+  mutate(
+    indoor_advantage = Indoor_win_pct - Outdoor_win_pct
+  )
+
+View(team_records)
+
+
+environment_summary <- team_games %>%
+  group_by(typical_environment, environment) %>%
+  summarise(
+    games = n(),
+    wins = sum(result == "W"),
+    losses = sum(result == "L"),
+    ties = sum(result == "T"),
+    win_pct = round((wins + 0.5 * ties) / games * 100, 2),
+    .groups = "drop"
+  )
+
+View(environment_summary)
+
+kable(environment_summary)
+
+
+```
+
+
+
+
+
+
+# Turn Differential
+```{r}
+pbp = load_pbp()
+view(pbp)
+
+pbp <- load_pbp(2021:2025)
+
+turnovers <- pbp %>%
+  filter(season_type == "REG",
+         !is.na(posteam)) %>%
+  group_by(game_id, team = posteam) %>%
+  summarise(
+    interceptions = sum(interception, na.rm = TRUE),
+    fumbles_lost = sum(fumble_lost, na.rm = TRUE),
+    giveaways = interceptions + fumbles_lost,
+    .groups = "drop"
+  )
+
+turnover_games <- schedules %>%
+  filter(game_type == "REG",
+         !is.na(home_score),
+         !is.na(away_score)) %>%
+  left_join(
+    turnovers %>% select(game_id, team, giveaways),
+    by = c("game_id", "home_team" = "team")
+  ) %>%
+  rename(home_turnovers = giveaways) %>%
+  left_join(
+    turnovers %>% select(game_id, team, giveaways),
+    by = c("game_id", "away_team" = "team")
+  ) %>%
+  rename(away_turnovers = giveaways) %>%
+  filter(!is.na(home_turnovers), !is.na(away_turnovers))
+
+turnover_results <- bind_rows(
+  turnover_games %>%
+    transmute(
+      season,
+      game_id,
+      team = home_team,
+      turnover_diff = away_turnovers - home_turnovers,
+      win = as.integer(home_score > away_score),
+      tie = as.integer(home_score == away_score)
+    ),
+  turnover_games %>%
+    transmute(
+      season,
+      game_id,
+      team = away_team,
+      turnover_diff = home_turnovers - away_turnovers,
+      win = as.integer(away_score > home_score),
+      tie = as.integer(away_score == home_score)
+    )
+)
+turnover_summary <- turnover_results %>%
+  group_by(turnover_diff) %>%
+  summarise(
+    games = n(),
+    wins = sum(win),
+    losses = n() - sum(win) - sum(tie),
+    ties = sum(tie),
+    win_pct = round(mean(win + 0.5 * tie) * 100, 2),
+    .groups = "drop"
+  )
+
+View(turnover_summary)
+kable(turnover_summary)
+
+yearly_turnovers <- turnover_results %>%
+  mutate(
+    turnover_battle = case_when(
+      turnover_diff > 0 ~ "Won",
+      turnover_diff < 0 ~ "Lost",
+      TRUE ~ "Even"
+    )
+  ) %>%
+  group_by(season, turnover_battle) %>%
+  summarise(
+    win_pct = round(mean(win + 0.5 * tie) * 100, 2),
+    .groups = "drop"
+  ) %>%
+  pivot_wider(
+    names_from = turnover_battle,
+    values_from = win_pct
+  ) %>%
+  select(season, Won, Even, Lost)
+
+View(yearly_turnovers)
+kable(yearly_turnovers)
+```
+
+
