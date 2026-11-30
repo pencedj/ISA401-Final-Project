@@ -228,3 +228,143 @@ kable(yearly_turnovers)
 ```
 
 
+# NFL Offensive Performance and Team Rankings (2021–2025) (QB, Oline, RB)
+```{r}
+pbp <- load_pbp(2021:2025)
+
+players <- load_players()
+
+rosters <- load_rosters(2021:2025)
+
+participation <- load_participation(2021:2025)
+
+ngs_rushing <- load_nextgen_stats(
+  2021:2025,
+  stat_type = "rushing"
+)
+
+
+dim(pbp)
+dim(players)
+dim(rosters)
+dim(participation)
+dim(ngs_rushing)
+
+offensive_stats <- pbp %>%
+  filter(season_type == "REG",
+         !is.na(posteam)) %>%
+  group_by(season, team = posteam) %>%
+  summarise(
+    QB_EPA = mean(
+      epa[qb_dropback == 1],
+      na.rm = TRUE
+    ),
+
+    OL_Sack_Rate = 100 * sum(sack, na.rm = TRUE) /
+      sum(qb_dropback, na.rm = TRUE),
+
+    RB_Yards_Per_Attempt = mean(
+      rushing_yards[rush_attempt == 1 &
+                      qb_scramble == 0 &
+                      qb_kneel == 0],
+      na.rm = TRUE
+    ),
+
+    .groups = "drop"
+  )
+
+View(offensive_stats)
+
+
+
+team_win_pct <- turnover_results %>%
+  group_by(season, team) %>%
+  summarise(
+    Wins = sum(win),
+    Losses = n() - sum(win) - sum(tie),
+    Ties = sum(tie),
+    Win_Pct = round(mean(win + 0.5 * tie) * 100, 2),
+    .groups = "drop"
+  )
+
+
+offensive_rankings <- offensive_stats %>%
+  left_join(team_win_pct, by = c("season", "team")) %>%
+  group_by(season) %>%
+  mutate(
+    Win_Rank = min_rank(desc(Win_Pct)),
+
+    QB_Rank = min_rank(desc(QB_EPA)),
+
+    OL_Rank = min_rank(OL_Sack_Rate),
+
+    RB_Rank = min_rank(desc(RB_Yards_Per_Attempt))
+  ) %>%
+  ungroup() %>%
+  mutate(
+    across(
+      c(QB_EPA, OL_Sack_Rate, RB_Yards_Per_Attempt),
+      ~ round(.x, 3)
+    )
+  ) %>%
+  select(
+    season,
+    team,
+    Wins,
+    Losses,
+    Ties,
+    Win_Pct,
+    Win_Rank,
+    QB_EPA,
+    QB_Rank,
+    OL_Sack_Rate,
+    OL_Rank,
+    RB_Yards_Per_Attempt,
+    RB_Rank
+  ) %>%
+  arrange(season, Win_Rank)
+
+View(offensive_rankings)
+kable(offensive_rankings)
+
+
+offensive_rankings <- offensive_stats %>%
+  left_join(team_win_pct, by = c("season", "team")) %>%
+  group_by(season) %>%
+  mutate(
+    Win_Rank = min_rank(desc(Win_Pct)),
+
+    QB_Rank = min_rank(desc(QB_EPA)),
+
+    OL_Rank = min_rank(OL_Sack_Rate),
+
+    RB_Rank = min_rank(desc(RB_Yards_Per_Attempt))
+  ) %>%
+  ungroup() %>%
+  mutate(
+    across(
+      c(QB_EPA, OL_Sack_Rate, RB_Yards_Per_Attempt),
+      ~ round(.x, 3)
+    )
+  ) %>%
+  select(
+    season,
+    team,
+    Wins,
+    Losses,
+    Ties,
+    Win_Pct,
+    Win_Rank,
+    QB_EPA,
+    QB_Rank,
+    OL_Sack_Rate,
+    OL_Rank,
+    RB_Yards_Per_Attempt,
+    RB_Rank
+  ) %>%
+  arrange(season, Win_Rank)
+
+View(offensive_rankings)
+kable(offensive_rankings)
+```
+
