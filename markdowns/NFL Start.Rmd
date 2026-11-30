@@ -17,12 +17,152 @@ library(lubridate)
 library(httr2)
 library(knitr)
 
-seasons <- 2021:2025
+seasons = 2021:2025
 
-schedules <- load_schedules(seasons)
+schedules = load_schedules(seasons)
 
 View(schedules)
 
-load_pbp()
+pbp = load_pbp()
 ```
+
+```{r}
+home_wins = schedules |>
+  filter(!is.na(home_score), !is.na(away_score)) |>
+  summarise(win_percentage = mean(home_score > away_score) * 100)
+
+away_wins = schedules |>
+  filter(!is.na(home_score), !is.na(away_score)) |>
+  summarise(win_percentage = mean(away_score > home_score) * 100)
+
+home_away_results = tibble(
+  Location = c("Home", "Away"),
+  Win_Percentage = c(
+    home_wins$win_percentage,
+    away_wins$win_percentage
+  )
+)
+
+home_away_results
+```
+```{r}
+pbp <- load_pbp(2021:2025)
+
+schedules <- load_schedules(2021:2025)
+```
+
+
+
+```{r}
+offense <- pbp |>
+  filter(
+    season_type == "REG",
+    play_type %in% c("pass", "run", "sack"),
+    !is.na(posteam),
+    !is.na(epa)
+  ) |>
+  group_by(posteam) |>
+  summarise(
+    offensive_epa = mean(epa),
+    .groups = "drop"
+  )
+defense <- pbp |>
+  filter(
+    season_type == "REG",
+    play_type %in% c("pass", "run", "sack"),
+    !is.na(defteam),
+    !is.na(epa)
+  ) |>
+  group_by(defteam) |>
+  summarise(
+    defensive_epa = -mean(epa),
+    .groups = "drop"
+  )
+```
+
+```{r}
+home_records <- schedules |>
+  filter(
+    season >= 2021,
+    season <= 2025,
+    game_type == "REG",
+    !is.na(home_score),
+    !is.na(away_score)
+  ) |>
+  transmute(
+    team = home_team,
+    win = case_when(
+      home_score > away_score ~ 1,
+      home_score == away_score ~ 0.5,
+      TRUE ~ 0
+    )
+  )
+
+away_records <- schedules |>
+  filter(
+    season >= 2021,
+    season <= 2025,
+    game_type == "REG",
+    !is.na(home_score),
+    !is.na(away_score)
+  ) |>
+  transmute(
+    team = away_team,
+    win = case_when(
+      away_score > home_score ~ 1,
+      away_score == home_score ~ 0.5,
+      TRUE ~ 0
+    )
+  )
+
+team_records <- bind_rows(home_records, away_records) |>
+  group_by(team) |>
+  summarise(
+    win_percentage = mean(win) * 100,
+    .groups = "drop"
+  )
+team_stats <- offense |>
+  inner_join(defense, by = c("posteam" = "defteam")) |>
+  rename(team = posteam) |>
+  inner_join(team_records, by = "team")
+
+team_stats
+```
+
+```{r}
+ggplot(team_stats,
+       aes(x = offensive_epa,
+           y = defensive_epa,
+           color = win_percentage)) +
+  geom_point(size = 4) +
+  geom_text(aes(label = team), vjust = -0.8, size = 3) +
+  geom_vline(
+    xintercept = mean(team_stats$offensive_epa),
+    linetype = "dashed"
+  ) +
+  geom_hline(
+    yintercept = mean(team_stats$defensive_epa),
+    linetype = "dashed"
+  ) +
+  scale_color_gradient(low = "red", high = "green") +
+  labs(
+    title = "NFL Offensive vs. Defensive Efficiency (2021–2025)",
+    subtitle = "Team EPA per Play Compared to Win Percentage",
+    x = "Offensive EPA per Play (Higher = Better)",
+    y = "Defensive Efficiency (Higher = Better)",
+    color = "Win Percentage"
+  ) +
+  theme_minimal()
+```
+
+```{r}
+view(pbp)
+```
+
+
+
+
+
+
+
 
