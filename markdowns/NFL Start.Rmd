@@ -280,173 +280,234 @@ kable(environment_summary)
 
 # Turn Differential
 ```{r}
-pbp = load_pbp()
-view(pbp)
+# NFL Defensive Performance and Team Rankings (2021–2025)
 
-pbp <- load_pbp(2021:2025)
+library(nflreadr)
+library(tidyverse)
+library(knitr)
 
-turnovers <- pbp %>%
-  filter(season_type == "REG",
-         !is.na(posteam)) %>%
-  group_by(game_id, team = posteam) %>%
-  summarise(
-    interceptions = sum(interception, na.rm = TRUE),
-    fumbles_lost = sum(fumble_lost, na.rm = TRUE),
-    giveaways = interceptions + fumbles_lost,
-    .groups = "drop"
+# Load NFL data
+
+seasons <- 2021:2025
+
+pbp <- load_pbp(seasons)
+
+schedules <- load_schedules(seasons)
+
+defensive_players <- load_player_stats(
+  seasons,
+  summary_level = "week"
+) %>%
+  filter(season_type == "REG")
+
+
+# Calculate team winning percentages
+
+completed_games <- schedules %>%
+  filter(
+    game_type == "REG",
+    !is.na(home_score),
+    !is.na(away_score)
   )
 
-turnover_games <- schedules %>%
-  filter(game_type == "REG",
-         !is.na(home_score),
-         !is.na(away_score)) %>%
-  left_join(
-    turnovers %>% select(game_id, team, giveaways),
-    by = c("game_id", "home_team" = "team")
-  ) %>%
-  rename(home_turnovers = giveaways) %>%
-  left_join(
-    turnovers %>% select(game_id, team, giveaways),
-    by = c("game_id", "away_team" = "team")
-  ) %>%
-  rename(away_turnovers = giveaways) %>%
-  filter(!is.na(home_turnovers), !is.na(away_turnovers))
-
-turnover_results <- bind_rows(
-  turnover_games %>%
+team_win_pct <- bind_rows(
+  completed_games %>%
     transmute(
       season,
-      game_id,
       team = home_team,
-      turnover_diff = away_turnovers - home_turnovers,
-      win = as.integer(home_score > away_score),
-      tie = as.integer(home_score == away_score)
+      win = home_score > away_score,
+      tie = home_score == away_score
     ),
-  turnover_games %>%
+
+  completed_games %>%
     transmute(
       season,
-      game_id,
       team = away_team,
-      turnover_diff = home_turnovers - away_turnovers,
-      win = as.integer(away_score > home_score),
-      tie = as.integer(away_score == home_score)
+      win = away_score > home_score,
+      tie = away_score == home_score
     )
-)
-turnover_summary <- turnover_results %>%
-  group_by(turnover_diff) %>%
-  summarise(
-    games = n(),
-    wins = sum(win),
-    losses = n() - sum(win) - sum(tie),
-    ties = sum(tie),
-    win_pct = round(mean(win + 0.5 * tie) * 100, 2),
-    .groups = "drop"
-  )
-
-View(turnover_summary)
-kable(turnover_summary)
-
-yearly_turnovers <- turnover_results %>%
-  mutate(
-    turnover_battle = case_when(
-      turnover_diff > 0 ~ "Won",
-      turnover_diff < 0 ~ "Lost",
-      TRUE ~ "Even"
-    )
-  ) %>%
-  group_by(season, turnover_battle) %>%
-  summarise(
-    win_pct = round(mean(win + 0.5 * tie) * 100, 2),
-    .groups = "drop"
-  ) %>%
-  pivot_wider(
-    names_from = turnover_battle,
-    values_from = win_pct
-  ) %>%
-  select(season, Won, Even, Lost)
-
-View(yearly_turnovers)
-kable(yearly_turnovers)
-```
-
-
-<<<<<<< HEAD
-# NFL Offensive Performance and Team Rankings (2021–2025) (QB, Oline, RB)
-```{r}
-pbp <- load_pbp(2021:2025)
-
-players <- load_players()
-
-rosters <- load_rosters(2021:2025)
-
-participation <- load_participation(2021:2025)
-
-ngs_rushing <- load_nextgen_stats(
-  2021:2025,
-  stat_type = "rushing"
-)
-
-
-dim(pbp)
-dim(players)
-dim(rosters)
-dim(participation)
-dim(ngs_rushing)
-
-offensive_stats <- pbp %>%
-  filter(season_type == "REG",
-         !is.na(posteam)) %>%
-  group_by(season, team = posteam) %>%
-  summarise(
-    QB_EPA = mean(
-      epa[qb_dropback == 1],
-      na.rm = TRUE
-    ),
-
-    OL_Sack_Rate = 100 * sum(sack, na.rm = TRUE) /
-      sum(qb_dropback, na.rm = TRUE),
-
-    RB_Yards_Per_Attempt = mean(
-      rushing_yards[rush_attempt == 1 &
-                      qb_scramble == 0 &
-                      qb_kneel == 0],
-      na.rm = TRUE
-    ),
-
-    .groups = "drop"
-  )
-
-View(offensive_stats)
-
-
-
-team_win_pct <- turnover_results %>%
+) %>%
   group_by(season, team) %>%
   summarise(
     Wins = sum(win),
     Losses = n() - sum(win) - sum(tie),
     Ties = sum(tie),
-    Win_Pct = round(mean(win + 0.5 * tie) * 100, 2),
+    Win_Pct = 100 * mean(win + 0.5 * tie),
     .groups = "drop"
   )
 
 
-offensive_rankings <- offensive_stats %>%
-  left_join(team_win_pct, by = c("season", "team")) %>%
+# Calculate opposing offensive opportunities
+
+defensive_opportunities <- pbp %>%
+  filter(
+    season_type == "REG",
+    !is.na(defteam),
+    play_type %in% c("pass", "run")
+  ) %>%
+  group_by(season, team = defteam) %>%
+  summarise(
+    Opp_Dropbacks = sum(
+      qb_dropback,
+      na.rm = TRUE
+    ),
+
+    Opp_Rushes = sum(
+      rush_attempt == 1 &
+      qb_scramble == 0 &
+      qb_kneel == 0,
+      na.rm = TRUE
+    ),
+
+    .groups = "drop"
+  )
+
+
+# Defensive Line: Combined Defensive Front Efficiency
+
+dline_stats <- defensive_players %>%
+  filter(
+    position %in% c("DE", "DT", "NT", "DL", "EDGE")
+  ) %>%
+  group_by(season, team) %>%
+  summarise(
+    Sacks = sum(def_sacks, na.rm = TRUE),
+
+    QB_Hits = sum(def_qb_hits, na.rm = TRUE),
+
+    TFL = sum(def_tackles_for_loss, na.rm = TRUE),
+
+    .groups = "drop"
+  ) %>%
+  left_join(
+    defensive_opportunities,
+    by = c("season", "team")
+  ) %>%
+  mutate(
+    Pass_Rush_Rate = 100 * (Sacks + QB_Hits) /
+      Opp_Dropbacks,
+
+    Run_Disruption_Rate = 100 * pmax(TFL - Sacks, 0) /
+      Opp_Rushes
+  ) %>%
+  group_by(season) %>%
+  mutate(
+    DL_Efficiency = (
+      as.numeric(scale(Pass_Rush_Rate)) +
+      as.numeric(scale(Run_Disruption_Rate))
+    ) / 2
+  ) %>%
+  ungroup() %>%
+  select(
+    season,
+    team,
+    DL_Efficiency
+  )
+
+
+# Linebackers: Defensive Impact Rate
+
+linebacker_stats <- defensive_players %>%
+  filter(
+    position %in% c("LB", "ILB", "OLB", "MLB")
+  ) %>%
+  group_by(season, team) %>%
+  summarise(
+    Tackles = sum(def_tackles_solo, na.rm = TRUE),
+
+    TFL = sum(def_tackles_for_loss, na.rm = TRUE),
+
+    Sacks = sum(def_sacks, na.rm = TRUE),
+
+    Interceptions = sum(def_interceptions, na.rm = TRUE),
+
+    Forced_Fumbles = sum(def_fumbles_forced, na.rm = TRUE),
+
+    Passes_Defended = sum(def_pass_defended, na.rm = TRUE),
+
+    .groups = "drop"
+  ) %>%
+  left_join(
+    defensive_opportunities,
+    by = c("season", "team")
+  ) %>%
+  mutate(
+    LB_Impact_Rate = 100 * (
+      Tackles +
+      TFL +
+      Sacks +
+      Interceptions +
+      Forced_Fumbles +
+      Passes_Defended
+    ) / (Opp_Dropbacks + Opp_Rushes)
+  ) %>%
+  select(
+    season,
+    team,
+    LB_Impact_Rate
+  )
+
+
+# Secondary: EPA Allowed per Pass Play
+
+secondary_stats <- pbp %>%
+  filter(
+    season_type == "REG",
+    play_type == "pass",
+    pass_attempt == 1,
+    coalesce(sack, 0) == 0,
+    !is.na(defteam)
+  ) %>%
+  group_by(season, team = defteam) %>%
+  summarise(
+    Secondary_EPA_Allowed = mean(
+      epa,
+      na.rm = TRUE
+    ),
+
+    .groups = "drop"
+  )
+
+
+# Combine all defensive position statistics
+
+defensive_stats <- team_win_pct %>%
+  left_join(
+    dline_stats,
+    by = c("season", "team")
+  ) %>%
+  left_join(
+    linebacker_stats,
+    by = c("season", "team")
+  ) %>%
+  left_join(
+    secondary_stats,
+    by = c("season", "team")
+  )
+
+
+# Calculate annual NFL rankings
+
+defensive_rankings <- defensive_stats %>%
   group_by(season) %>%
   mutate(
     Win_Rank = min_rank(desc(Win_Pct)),
 
-    QB_Rank = min_rank(desc(QB_EPA)),
+    DL_Rank = min_rank(desc(DL_Efficiency)),
 
-    OL_Rank = min_rank(OL_Sack_Rate),
+    LB_Rank = min_rank(desc(LB_Impact_Rate)),
 
-    RB_Rank = min_rank(desc(RB_Yards_Per_Attempt))
+    Secondary_Rank = min_rank(Secondary_EPA_Allowed)
   ) %>%
   ungroup() %>%
   mutate(
     across(
-      c(QB_EPA, OL_Sack_Rate, RB_Yards_Per_Attempt),
+      c(
+        Win_Pct,
+        DL_Efficiency,
+        LB_Impact_Rate,
+        Secondary_EPA_Allowed
+      ),
       ~ round(.x, 3)
     )
   ) %>%
@@ -458,59 +519,526 @@ offensive_rankings <- offensive_stats %>%
     Ties,
     Win_Pct,
     Win_Rank,
-    QB_EPA,
-    QB_Rank,
-    OL_Sack_Rate,
-    OL_Rank,
-    RB_Yards_Per_Attempt,
-    RB_Rank
+    DL_Efficiency,
+    DL_Rank,
+    LB_Impact_Rate,
+    LB_Rank,
+    Secondary_EPA_Allowed,
+    Secondary_Rank
   ) %>%
   arrange(season, Win_Rank)
 
-View(offensive_rankings)
-kable(offensive_rankings)
 
+# Display final defensive rankings table
 
-offensive_rankings <- offensive_stats %>%
-  left_join(team_win_pct, by = c("season", "team")) %>%
-  group_by(season) %>%
-  mutate(
-    Win_Rank = min_rank(desc(Win_Pct)),
+View(defensive_rankings)
 
-    QB_Rank = min_rank(desc(QB_EPA)),
+kable(defensive_rankings)
 
-    OL_Rank = min_rank(OL_Sack_Rate),
+# Verify number of teams per season
 
-    RB_Rank = min_rank(desc(RB_Yards_Per_Attempt))
-  ) %>%
-  ungroup() %>%
-  mutate(
-    across(
-      c(QB_EPA, OL_Sack_Rate, RB_Yards_Per_Attempt),
-      ~ round(.x, 3)
-    )
-  ) %>%
-  select(
-    season,
-    team,
-    Wins,
-    Losses,
-    Ties,
-    Win_Pct,
-    Win_Rank,
-    QB_EPA,
-    QB_Rank,
-    OL_Sack_Rate,
-    OL_Rank,
-    RB_Yards_Per_Attempt,
-    RB_Rank
-  ) %>%
-  arrange(season, Win_Rank)
-
-View(offensive_rankings)
-kable(offensive_rankings)
+defensive_rankings %>%
+  count(season)
 ```
 
-=======
->>>>>>> a4fa9ea4cfeb9ba8208029017ab63f606ce356c8
->>>>>>> c7712202cabf486b2af68afb68dd7aad4ee73f37
+
+
+
+# updated dline stats
+```{r}
+names(dl_players)
+
+dl_players <- nflreadr::load_player_stats(
+  2021:2025,
+  summary_level = "week"
+)
+
+# Check available columns
+
+print(names(dl_players))
+
+# Standardize column names if necessary
+
+if (!"team" %in% names(dl_players) &&
+    "recent_team" %in% names(dl_players)) {
+  dl_players <- dl_players %>%
+    rename(team = recent_team)
+}
+
+# Filter regular-season statistics
+
+if ("season_type" %in% names(dl_players)) {
+  dl_players <- dl_players %>%
+    filter(season_type == "REG")
+} else if ("game_type" %in% names(dl_players)) {
+  dl_players <- dl_players %>%
+    filter(game_type == "REG")
+} else {
+  stop("Regular-season column not found.")
+}
+
+View(dl_players)
+
+
+
+names(dl_players)
+
+grep(
+  "team|season|position|week|sack|tackle|hit|game|pressure",
+  names(dl_players),
+  value = TRUE
+)
+
+
+
+
+
+
+
+
+
+library(nflreadr)
+library(tidyverse)
+library(knitr)
+
+# Calculate defensive line production
+
+dline_stats <- dl_players %>%
+  filter(
+    season_type == "REG",
+    season %in% 2021:2025,
+    position_group == "DL" |
+    position %in% c("DE", "DT", "NT", "DL", "EDGE")
+  ) %>%
+  group_by(season, team) %>%
+  summarise(
+    Sacks = sum(def_sacks, na.rm = TRUE),
+    QB_Hits = sum(def_qb_hits, na.rm = TRUE),
+    TFL = sum(def_tackles_for_loss, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+
+# Calculate team winning percentages
+
+schedules <- load_schedules(2021:2025) %>%
+  filter(
+    game_type == "REG",
+    !is.na(home_score),
+    !is.na(away_score)
+  )
+
+team_win_pct <- bind_rows(
+
+  schedules %>%
+    transmute(
+      season,
+      team = home_team,
+      win = home_score > away_score,
+      tie = home_score == away_score
+    ),
+
+  schedules %>%
+    transmute(
+      season,
+      team = away_team,
+      win = away_score > home_score,
+      tie = away_score == home_score
+    )
+
+) %>%
+  group_by(season, team) %>%
+  summarise(
+    Games = n(),
+    Wins = sum(win),
+    Losses = n() - sum(win) - sum(tie),
+    Ties = sum(tie),
+    Win_Pct = 100 * mean(win + 0.5 * tie),
+    .groups = "drop"
+  )
+
+
+# Standardize team abbreviations
+
+standardize_team <- function(team) {
+  recode(
+    as.character(team),
+    "LAR" = "LA",
+    "JAC" = "JAX",
+    "WSH" = "WAS"
+  )
+}
+
+dline_stats <- dline_stats %>%
+  mutate(team = standardize_team(team))
+
+team_win_pct <- team_win_pct %>%
+  mutate(team = standardize_team(team))
+
+
+# Combine statistics and calculate efficiency
+
+dline_rankings <- team_win_pct %>%
+  left_join(
+    dline_stats,
+    by = c("season", "team")
+  ) %>%
+  mutate(
+    Pass_Rush_Per_Game = QB_Hits / Games,
+
+    Run_Disruption_Per_Game = 
+      pmax(TFL - Sacks, 0) / Games
+  ) %>%
+  group_by(season) %>%
+  mutate(
+    DL_Efficiency = (
+      as.numeric(scale(Pass_Rush_Per_Game)) +
+      as.numeric(scale(Run_Disruption_Per_Game))
+    ) / 2,
+
+    Win_Rank = min_rank(desc(Win_Pct)),
+
+    Pass_Rush_Rank = min_rank(
+      desc(Pass_Rush_Per_Game)
+    ),
+
+    Run_Disruption_Rank = min_rank(
+      desc(Run_Disruption_Per_Game)
+    ),
+
+    DL_Rank = min_rank(desc(DL_Efficiency))
+  ) %>%
+  ungroup() %>%
+  mutate(
+    across(
+      c(
+        Win_Pct,
+        Pass_Rush_Per_Game,
+        Run_Disruption_Per_Game,
+        DL_Efficiency
+      ),
+      ~ round(.x, 3)
+    )
+  ) %>%
+  select(
+    season,
+    team,
+    Wins,
+    Losses,
+    Ties,
+    Win_Pct,
+    Win_Rank,
+    Sacks,
+    QB_Hits,
+    TFL,
+    Pass_Rush_Per_Game,
+    Pass_Rush_Rank,
+    Run_Disruption_Per_Game,
+    Run_Disruption_Rank,
+    DL_Efficiency,
+    DL_Rank
+  ) %>%
+  arrange(season, Win_Rank)
+
+
+# Display final table
+
+View(dline_rankings)
+
+kable(dline_rankings)
+
+
+# Verify all seasons have complete data
+
+dline_rankings %>%
+  group_by(season) %>%
+  summarise(
+    Teams = n(),
+    Missing_DL = sum(is.na(DL_Efficiency)),
+    .groups = "drop"
+  )
+
+```
+
+
+
+# Linebackers
+```{r}
+library(nflreadr)
+library(tidyverse)
+library(knitr)
+
+# Calculate linebacker statistics
+
+linebacker_stats <- dl_players %>%
+  filter(
+    season_type == "REG",
+    season %in% 2021:2025,
+    position_group == "LB" |
+    position %in% c("LB", "ILB", "OLB", "MLB")
+  ) %>%
+  mutate(team = standardize_team(team)) %>%
+  group_by(season, team) %>%
+  summarise(
+    Solo_Tackles = sum(def_tackles_solo, na.rm = TRUE),
+
+    TFL = sum(def_tackles_for_loss, na.rm = TRUE),
+
+    Sacks = sum(def_sacks, na.rm = TRUE),
+
+    QB_Hits = sum(def_qb_hits, na.rm = TRUE),
+
+    Interceptions = sum(def_interceptions, na.rm = TRUE),
+
+    Passes_Defended = sum(def_pass_defended, na.rm = TRUE),
+
+    Forced_Fumbles = sum(def_fumbles_forced, na.rm = TRUE),
+
+    .groups = "drop"
+  )
+
+
+# Combine linebacker statistics with team winning percentage
+
+linebacker_rankings <- team_win_pct %>%
+  left_join(
+    linebacker_stats,
+    by = c("season", "team")
+  ) %>%
+  mutate(
+
+    Run_Disruption_Per_Game = TFL / Games,
+
+    Pass_Rush_Per_Game = (Sacks + QB_Hits) / Games,
+
+    Coverage_Per_Game =
+      (Interceptions + Passes_Defended) / Games
+
+  ) %>%
+  group_by(season) %>%
+  mutate(
+
+    LB_Efficiency = (
+      as.numeric(scale(Run_Disruption_Per_Game)) +
+      as.numeric(scale(Pass_Rush_Per_Game)) +
+      as.numeric(scale(Coverage_Per_Game))
+    ) / 3,
+
+    Win_Rank = min_rank(desc(Win_Pct)),
+
+    Run_Disruption_Rank = min_rank(
+      desc(Run_Disruption_Per_Game)
+    ),
+
+    Pass_Rush_Rank = min_rank(
+      desc(Pass_Rush_Per_Game)
+    ),
+
+    Coverage_Rank = min_rank(
+      desc(Coverage_Per_Game)
+    ),
+
+    LB_Rank = min_rank(desc(LB_Efficiency))
+
+  ) %>%
+  ungroup() %>%
+  mutate(
+    across(
+      c(
+        Win_Pct,
+        Run_Disruption_Per_Game,
+        Pass_Rush_Per_Game,
+        Coverage_Per_Game,
+        LB_Efficiency
+      ),
+      ~ round(.x, 3)
+    )
+  ) %>%
+  select(
+    season,
+    team,
+    Wins,
+    Losses,
+    Ties,
+    Win_Pct,
+    Win_Rank,
+    Solo_Tackles,
+    TFL,
+    Sacks,
+    QB_Hits,
+    Interceptions,
+    Passes_Defended,
+    Forced_Fumbles,
+    Run_Disruption_Per_Game,
+    Run_Disruption_Rank,
+    Pass_Rush_Per_Game,
+    Pass_Rush_Rank,
+    Coverage_Per_Game,
+    Coverage_Rank,
+    LB_Efficiency,
+    LB_Rank
+  ) %>%
+  arrange(season, Win_Rank)
+
+
+# Display final linebacker rankings
+
+View(linebacker_rankings)
+
+kable(linebacker_rankings)
+
+
+# Check for missing data
+
+linebacker_rankings %>%
+  group_by(season) %>%
+  summarise(
+    Teams = n(),
+    Missing_LB = sum(is.na(LB_Efficiency)),
+    .groups = "drop"
+  )
+```
+
+
+
+
+# secondary stats 
+
+```{r}
+library(nflreadr)
+library(tidyverse)
+library(knitr)
+
+# Calculate cornerback and safety statistics
+
+secondary_stats <- dl_players %>%
+  filter(
+    season_type == "REG",
+    season %in% 2021:2025,
+    position_group == "DB" |
+    position %in% c("CB", "DB", "S", "FS", "SS")
+  ) %>%
+  mutate(team = standardize_team(team)) %>%
+  group_by(season, team) %>%
+  summarise(
+    Solo_Tackles = sum(def_tackles_solo, na.rm = TRUE),
+
+    TFL = sum(def_tackles_for_loss, na.rm = TRUE),
+
+    Interceptions = sum(def_interceptions, na.rm = TRUE),
+
+    Passes_Defended = sum(def_pass_defended, na.rm = TRUE),
+
+    Forced_Fumbles = sum(def_fumbles_forced, na.rm = TRUE),
+
+    Sacks = sum(def_sacks, na.rm = TRUE),
+
+    QB_Hits = sum(def_qb_hits, na.rm = TRUE),
+
+    .groups = "drop"
+  )
+
+
+# Combine secondary statistics with team winning percentage
+
+secondary_rankings <- team_win_pct %>%
+  left_join(
+    secondary_stats,
+    by = c("season", "team")
+  ) %>%
+  mutate(
+
+    Coverage_Per_Game = Passes_Defended / Games,
+
+    Turnover_Production_Per_Game =
+      (Interceptions + Forced_Fumbles) / Games,
+
+    Run_Disruption_Per_Game = TFL / Games
+
+  ) %>%
+  group_by(season) %>%
+  mutate(
+
+    Secondary_Efficiency = (
+      as.numeric(scale(Coverage_Per_Game)) +
+      as.numeric(scale(Turnover_Production_Per_Game)) +
+      as.numeric(scale(Run_Disruption_Per_Game))
+    ) / 3,
+
+    Win_Rank = min_rank(desc(Win_Pct)),
+
+    Coverage_Rank = min_rank(
+      desc(Coverage_Per_Game)
+    ),
+
+    Turnover_Production_Rank = min_rank(
+      desc(Turnover_Production_Per_Game)
+    ),
+
+    Run_Disruption_Rank = min_rank(
+      desc(Run_Disruption_Per_Game)
+    ),
+
+    Secondary_Rank = min_rank(
+      desc(Secondary_Efficiency)
+    )
+
+  ) %>%
+  ungroup() %>%
+  mutate(
+    across(
+      c(
+        Win_Pct,
+        Coverage_Per_Game,
+        Turnover_Production_Per_Game,
+        Run_Disruption_Per_Game,
+        Secondary_Efficiency
+      ),
+      ~ round(.x, 3)
+    )
+  ) %>%
+  select(
+    season,
+    team,
+    Wins,
+    Losses,
+    Ties,
+    Win_Pct,
+    Win_Rank,
+    Solo_Tackles,
+    TFL,
+    Interceptions,
+    Passes_Defended,
+    Forced_Fumbles,
+    Sacks,
+    QB_Hits,
+    Coverage_Per_Game,
+    Coverage_Rank,
+    Turnover_Production_Per_Game,
+    Turnover_Production_Rank,
+    Run_Disruption_Per_Game,
+    Run_Disruption_Rank,
+    Secondary_Efficiency,
+    Secondary_Rank
+  ) %>%
+  arrange(season, Win_Rank)
+
+
+# Display final secondary rankings
+
+View(secondary_rankings)
+
+kable(secondary_rankings)
+
+
+# Check for missing data
+
+secondary_rankings %>%
+  group_by(season) %>%
+  summarise(
+    Teams = n(),
+    Missing_Secondary = sum(is.na(Secondary_Efficiency)),
+    .groups = "drop"
+  )
+```
+
