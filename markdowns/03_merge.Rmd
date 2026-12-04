@@ -10,16 +10,639 @@ output:
 knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE)
 ```
 
-## Keys
+```{r Team environment Merge}
+library(tidyverse)
 
-Which columns link the sources, and how you made them match.
+# Establish file path
 
-## Join
+processed_path <- "~/GitHub/ISA401-Final-Project/data/processed/"
 
-## Check the join
+# Import cleaned datasets
 
-Rows before and after each join, and the rows that did not match.
+Home_Environment_Clean <- read.csv(
+  paste0(processed_path, "Home_Environment_Clean.csv")
+)
 
-## Save the final dataset
+Environment_Records_Clean <- read.csv(
+  paste0(processed_path, "Environment_Records_Clean.csv")
+)
 
-Write to `../data/processed/`.
+# Merge environment datasets
+
+team_environment <- Environment_Records_Clean |>
+  left_join(
+    Home_Environment_Clean,
+    by = c("season", "team"),
+    relationship = "many-to-one"
+  ) |>
+  mutate(
+    environment_match = case_when(
+      typical_environment == "Mixed" ~ "Mixed",
+      environment == typical_environment ~ "Familiar",
+      environment != typical_environment ~ "Unfamiliar",
+      TRUE ~ NA_character_
+    )
+  ) |>
+  arrange(season, team, environment)
+
+# View merged dataset
+
+View(team_environment)
+
+# Preliminary verification
+
+dim(team_environment)
+
+team_environment |>
+  count(season)
+
+team_environment |>
+  count(environment_match)
+
+# Check for duplicate observations
+
+team_environment |>
+  count(season, team, environment) |>
+  filter(n > 1)
+
+# Check for missing values
+
+team_environment |>
+  summarise(across(everything(), ~ sum(is.na(.x))))
+
+# Export merged dataset
+
+write.csv(
+  team_environment,
+  paste0(processed_path, "team_environment.csv"),
+  row.names = FALSE
+)
+```
+
+```{r}
+library(tidyverse)
+
+# Establish file path
+
+processed_path <- "~/GitHub/ISA401-Final-Project/data/processed/"
+
+# Import cleaned datasets
+
+Team_Records_Clean <- read.csv(
+  paste0(processed_path, "Team_Records_Clean.csv")
+)
+
+Home_Away_Clean <- read.csv(
+  paste0(processed_path, "Home_Away_Clean.csv")
+)
+
+Offensive_EPA_Clean <- read.csv(
+  paste0(processed_path, "Offensive_EPA_Clean.csv")
+)
+
+Defensive_EPA_Clean <- read.csv(
+  paste0(processed_path, "Defensive_EPA_Clean.csv")
+)
+
+DLine_Clean <- read.csv(
+  paste0(processed_path, "DLine_Clean.csv")
+)
+
+Linebackers_Clean <- read.csv(
+  paste0(processed_path, "Linebackers_Clean.csv")
+)
+
+Secondary_Clean <- read.csv(
+  paste0(processed_path, "Secondary_Clean.csv")
+)
+
+# Standardize team abbreviations
+
+standardize_team <- function(team) {
+  recode(
+    str_to_upper(str_trim(as.character(team))),
+    "LAR" = "LA",
+    "JAC" = "JAX",
+    "WSH" = "WAS"
+  )
+}
+
+# Merge all team-level datasets
+
+team_performance <- Team_Records_Clean |>
+  mutate(team = standardize_team(team)) |>
+  left_join(
+    Home_Away_Clean |>
+      mutate(team = standardize_team(team)),
+    by = c("season", "team"),
+    relationship = "one-to-one"
+  ) |>
+  left_join(
+    Offensive_EPA_Clean |>
+      mutate(team = standardize_team(team)),
+    by = c("season", "team"),
+    relationship = "one-to-one"
+  ) |>
+  left_join(
+    Defensive_EPA_Clean |>
+      mutate(team = standardize_team(team)),
+    by = c("season", "team"),
+    relationship = "one-to-one"
+  ) |>
+  left_join(
+    DLine_Clean |>
+      mutate(team = standardize_team(team)),
+    by = c("season", "team"),
+    relationship = "one-to-one"
+  ) |>
+  left_join(
+    Linebackers_Clean |>
+      mutate(team = standardize_team(team)),
+    by = c("season", "team"),
+    relationship = "one-to-one"
+  ) |>
+  left_join(
+    Secondary_Clean |>
+      mutate(team = standardize_team(team)),
+    by = c("season", "team"),
+    relationship = "one-to-one"
+  )
+
+# Calculate defensive position group metrics per game
+
+team_performance <- team_performance |>
+  mutate(
+
+    # Defensive line
+
+    dl_pass_rush_per_game = dl_qb_hits / games,
+
+    dl_run_disruption_per_game =
+      pmax(dl_tfl - dl_sacks, 0) / games,
+
+    # Linebackers
+
+    lb_pass_rush_per_game = lb_qb_hits / games,
+
+    lb_run_disruption_per_game =
+      pmax(lb_tfl - lb_sacks, 0) / games,
+
+    lb_coverage_per_game =
+      lb_passes_defended / games,
+
+    # Secondary
+
+    db_coverage_per_game =
+      db_passes_defended / games,
+
+    db_turnover_creation_per_game =
+      (db_interceptions + db_forced_fumbles) / games,
+
+    db_run_disruption_per_game =
+      db_tfl / games
+  )
+
+# Calculate standardized defensive performance scores
+
+team_performance <- team_performance |>
+  group_by(season) |>
+  mutate(
+
+    # Defensive line efficiency score
+
+    dl_efficiency = (
+      as.numeric(scale(dl_pass_rush_per_game)) +
+      as.numeric(scale(dl_run_disruption_per_game))
+    ) / 2,
+
+    # Linebacker efficiency score
+
+    lb_efficiency = (
+      as.numeric(scale(lb_pass_rush_per_game)) +
+      as.numeric(scale(lb_run_disruption_per_game)) +
+      as.numeric(scale(lb_coverage_per_game))
+    ) / 3,
+
+    # Secondary efficiency score
+
+    secondary_efficiency = (
+      as.numeric(scale(db_coverage_per_game)) +
+      as.numeric(scale(db_turnover_creation_per_game)) +
+      as.numeric(scale(db_run_disruption_per_game))
+    ) / 3,
+
+    # Annual defensive position rankings
+
+    dl_rank = min_rank(desc(dl_efficiency)),
+
+    lb_rank = min_rank(desc(lb_efficiency)),
+
+    secondary_rank = min_rank(desc(secondary_efficiency))
+  ) |>
+  ungroup() |>
+  arrange(season, win_rank)
+
+# View merged dataset
+
+View(team_performance)
+
+# Preliminary verification
+
+dim(team_performance)
+
+team_performance |>
+  count(season)
+
+# Check for duplicate observations
+
+team_performance |>
+  count(season, team) |>
+  filter(n > 1)
+
+# Check for missing values
+
+team_performance |>
+  summarise(
+    across(everything(), ~ sum(is.na(.x)))
+  ) |>
+  pivot_longer(
+    everything(),
+    names_to = "variable",
+    values_to = "missing_values"
+  ) |>
+  filter(missing_values > 0)
+
+# Export merged dataset
+
+write.csv(
+  team_performance,
+  paste0(processed_path, "team_performance.csv"),
+  row.names = FALSE
+)
+```
+
+```{r QB Performance}
+library(tidyverse)
+
+# Establish file path
+
+processed_path <- "~/GitHub/ISA401-Final-Project/data/processed/"
+
+# Import cleaned datasets
+
+QB_Salaries_All <- read.csv(
+  paste0(processed_path, "QB_Salaries_All.csv")
+)
+
+QB_Team_Spending <- read.csv(
+  paste0(processed_path, "QB_Team_Spending.csv")
+)
+
+Primary_QB_Clean <- read.csv(
+  paste0(processed_path, "Primary_QB_Clean.csv")
+)
+
+NFL_Savant_Clean <- read.csv(
+  paste0(processed_path, "NFL_Savant_Clean.csv")
+)
+
+Team_Records_Clean <- read.csv(
+  paste0(processed_path, "Team_Records_Clean.csv")
+)
+
+# Annual NFL salary cap limits
+
+NFL_Salary_Cap <- tibble(
+  season = 2021:2025,
+  salary_cap = c(
+    182500000,
+    208200000,
+    224800000,
+    255400000,
+    279200000
+  )
+)
+
+# Create NFL team name dictionary
+
+team_map <- c(
+  "49ers" = "SF",
+  "Bears" = "CHI",
+  "Bengals" = "CIN",
+  "Bills" = "BUF",
+  "Broncos" = "DEN",
+  "Browns" = "CLE",
+  "Buccaneers" = "TB",
+  "Cardinals" = "ARI",
+  "Chargers" = "LAC",
+  "Chiefs" = "KC",
+  "Colts" = "IND",
+  "Commanders" = "WAS",
+  "Cowboys" = "DAL",
+  "Dolphins" = "MIA",
+  "Eagles" = "PHI",
+  "Falcons" = "ATL",
+  "Giants" = "NYG",
+  "Jaguars" = "JAX",
+  "Jets" = "NYJ",
+  "Lions" = "DET",
+  "Packers" = "GB",
+  "Panthers" = "CAR",
+  "Patriots" = "NE",
+  "Raiders" = "LV",
+  "Rams" = "LA",
+  "Ravens" = "BAL",
+  "Saints" = "NO",
+  "Seahawks" = "SEA",
+  "Steelers" = "PIT",
+  "Texans" = "HOU",
+  "Titans" = "TEN",
+  "Vikings" = "MIN"
+)
+
+# Standardize team abbreviations
+
+standardize_team <- function(team) {
+  recode(
+    str_to_upper(str_trim(as.character(team))),
+    "LAR" = "LA",
+    "JAC" = "JAX",
+    "WSH" = "WAS"
+  )
+}
+
+# Create standardized player identification keys
+
+create_player_key <- function(player) {
+
+  player <- player |>
+    str_to_lower() |>
+    str_replace_all("\\.", " ") |>
+    str_squish() |>
+    str_remove("\\s+(jr|sr|ii|iii|iv|v)$")
+
+  first_initial <- str_sub(player, 1, 1)
+
+  last_name <- str_extract(player, "\\S+$") |>
+    str_remove_all("[^a-z]")
+
+  paste0(first_initial, last_name)
+}
+
+# Prepare individual quarterback salary data
+
+QB_Salaries_Merge <- QB_Salaries_All |>
+  transmute(
+    season,
+    team = unname(team_map[str_trim(team)]),
+    salary_player_name = player,
+    player_key = create_player_key(player),
+    cap_number
+  )
+
+# Prepare total team quarterback spending
+
+QB_Team_Spending_Merge <- QB_Team_Spending |>
+  transmute(
+    season,
+    team = unname(team_map[str_trim(team)]),
+    total_qb_cap,
+    qb_count
+  )
+
+# Verify team names were successfully converted
+
+stopifnot(
+  !any(is.na(QB_Salaries_Merge$team)),
+  !any(is.na(QB_Team_Spending_Merge$team))
+)
+
+# Prepare primary quarterback performance
+
+Primary_QB_Merge <- Primary_QB_Clean |>
+  mutate(
+    team = standardize_team(team),
+    player_key = create_player_key(player)
+  )
+
+# Identify potentially ambiguous salary matches
+
+Salary_Duplicates <- QB_Salaries_Merge |>
+  count(season, team, player_key) |>
+  filter(n > 1)
+
+print(Salary_Duplicates)
+
+# Exclude ambiguous salary matches until manually reviewed
+
+QB_Salary_Lookup <- QB_Salaries_Merge |>
+  add_count(season, team, player_key) |>
+  filter(n == 1) |>
+  select(-n)
+
+# Prepare NFL Savant aggregate performance data
+
+NFL_Savant_Merge <- NFL_Savant_Clean |>
+  transmute(
+    player_id,
+    savant_player_name = player,
+    aggregate_plays = plays,
+    aggregate_epa_per_play = epa_per_play,
+    aggregate_passing_yards = passing_yards,
+    aggregate_touchdowns = touchdowns,
+    aggregate_cpoe = cpoe,
+    aggregate_passer_rating = passer_rating,
+    aggregate_completion_pct = completion_pct,
+    aggregate_yards_per_play = yards_per_play
+  )
+
+# Prepare team winning percentage data
+
+Team_Records_Merge <- Team_Records_Clean |>
+  transmute(
+    season,
+    team = standardize_team(team),
+    team_games = games,
+    team_wins = wins,
+    team_losses = losses,
+    team_ties = ties,
+    team_win_pct = win_pct
+  )
+
+# Merge all quarterback datasets
+
+qb_performance <- Primary_QB_Merge |>
+  left_join(
+    QB_Salary_Lookup,
+    by = c("season", "team", "player_key"),
+    relationship = "one-to-one"
+  ) |>
+  left_join(
+    QB_Team_Spending_Merge,
+    by = c("season", "team"),
+    relationship = "one-to-one"
+  ) |>
+  left_join(
+    NFL_Salary_Cap,
+    by = "season",
+    relationship = "many-to-one"
+  ) |>
+  left_join(
+    NFL_Savant_Merge,
+    by = "player_id",
+    relationship = "many-to-one"
+  ) |>
+  left_join(
+    Team_Records_Merge,
+    by = c("season", "team"),
+    relationship = "one-to-one"
+  ) |>
+  mutate(
+    individual_qb_cap_pct = 
+      100 * cap_number / salary_cap,
+
+    total_qb_cap_pct = 
+      100 * total_qb_cap / salary_cap
+  ) |>
+  arrange(season, team)
+
+# View merged data
+
+View(qb_performance)
+
+# Verify dimensions
+
+dim(qb_performance)
+
+# Verify teams per season
+
+qb_performance |>
+  count(season)
+
+# Check for duplicate observations
+
+qb_performance |>
+  count(season, team) |>
+  filter(n > 1)
+
+# Identify quarterbacks whose salaries did not match
+
+Unmatched_QBs <- qb_performance |>
+  filter(is.na(cap_number)) |>
+  select(season, team, player, player_key)
+
+print(Unmatched_QBs)
+
+# Check for missing values across all columns
+
+qb_performance |>
+  summarise(
+    across(everything(), ~ sum(is.na(.x)))
+  ) |>
+  pivot_longer(
+    everything(),
+    names_to = "variable",
+    values_to = "missing_values"
+  ) |>
+  filter(missing_values > 0)
+
+# Correct verified unmatched quarterback cap charges
+
+qb_performance <- qb_performance |>
+  mutate(
+    cap_number = case_when(
+      season == 2022 &
+        team == "CAR" &
+        player_key == "bmayfield" ~ 3508556,
+
+      season == 2024 &
+        team == "NYG" &
+        player_key == "djones" ~ 47105000,
+
+      TRUE ~ cap_number
+    ),
+
+    salary_player_name = case_when(
+      season == 2022 &
+        team == "CAR" &
+        player_key == "bmayfield" ~ "Baker Mayfield",
+
+      season == 2024 &
+        team == "NYG" &
+        player_key == "djones" ~ "Daniel Jones",
+
+      TRUE ~ salary_player_name
+    ),
+
+    cap_source = case_when(
+      season == 2022 &
+        team == "CAR" &
+        player_key == "bmayfield" ~ "OTC Dead Money History",
+
+      season == 2024 &
+        team == "NYG" &
+        player_key == "djones" ~ "OTC Dead Money History",
+
+      TRUE ~ "OTC Annual Salary Table"
+    ),
+
+    individual_qb_cap_pct = 100 * cap_number / salary_cap
+  )
+
+# Verify corrected observations
+
+qb_performance |>
+  filter(
+    (season == 2022 & team == "CAR") |
+    (season == 2024 & team == "NYG")
+  ) |>
+  select(
+    season,
+    team,
+    player,
+    cap_number,
+    individual_qb_cap_pct,
+    cap_source
+  )
+
+# Check for remaining unmatched quarterbacks
+
+Unmatched_QBs <- qb_performance |>
+  filter(is.na(cap_number))
+
+print(Unmatched_QBs)
+
+# Verify and export final merged dataset
+
+stopifnot(
+  nrow(qb_performance) == 160,
+  !any(is.na(qb_performance$cap_number))
+)
+
+write.csv(
+  qb_performance,
+  paste0(processed_path, "qb_performance.csv"),
+  row.names = FALSE
+)
+
+dim(qb_performance)
+
+processed_path <- "~/GitHub/ISA401-Final-Project/data/processed/"
+
+file.rename(
+  from = file.path(processed_path, "team_environment.csv"),
+  to = file.path(processed_path, "FINAL_team_environment.csv")
+)
+
+file.rename(
+  from = file.path(processed_path, "team_performance.csv"),
+  to = file.path(processed_path, "FINAL_team_performance.csv")
+)
+
+file.rename(
+  from = file.path(processed_path, "qb_performance.csv"),
+  to = file.path(processed_path, "FINAL_qb_performance.csv")
+)
+```
+
+
