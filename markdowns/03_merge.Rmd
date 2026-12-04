@@ -612,20 +612,42 @@ Unmatched_QBs <- qb_performance |>
 
 print(Unmatched_QBs)
 
-# Verify and export final merged dataset
+
+# Supplement team QB spending with missing cap charges
+
+qb_performance <- qb_performance |>
+  mutate(
+    listed_qb_cap = total_qb_cap,
+
+    supplemental_qb_cap = case_when(
+      season == 2024 & team == "NYG" ~ 47105000,
+      season == 2022 & team == "CAR" ~ 3508556,
+      TRUE ~ 0
+    ),
+
+    total_qb_cap = listed_qb_cap + supplemental_qb_cap,
+
+    total_qb_cap_pct = 100 * total_qb_cap / salary_cap
+  )
+
+# Verify final merged dataset
 
 stopifnot(
   nrow(qb_performance) == 160,
-  !any(is.na(qb_performance$cap_number))
+  !any(is.na(qb_performance$cap_number)),
+  !any(qb_performance$cap_number > qb_performance$total_qb_cap)
 )
+
+# Export corrected dataset
 
 write.csv(
   qb_performance,
-  paste0(processed_path, "qb_performance.csv"),
+  paste0(processed_path, "FINAL_qb_performance.csv"),
   row.names = FALSE
 )
 
 dim(qb_performance)
+
 
 processed_path <- "~/GitHub/ISA401-Final-Project/data/processed/"
 

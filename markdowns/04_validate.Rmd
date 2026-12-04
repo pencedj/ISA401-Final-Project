@@ -1,4 +1,4 @@
----
+ ---
 title: "04 Validate and Summarize"
 output:
   html_document:
@@ -10,12 +10,409 @@ output:
 knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE)
 ```
 
+```{r Data Setup}
+library(tidyverse)
+library(knitr)
+
+processed_path <- "~/GitHub/ISA401-Final-Project/data/processed/"
+
+team_environment <- read.csv(
+  paste0(processed_path, "FINAL_team_environment.csv")
+)
+
+team_performance <- read.csv(
+  paste0(processed_path, "FINAL_team_performance.csv")
+)
+
+qb_performance <- read.csv(
+  paste0(processed_path, "FINAL_qb_performance.csv")
+)
+```
+
+
 ## Validation rules
+```{r All rules to be followed in data}
+# R01: Incorrect number of observations per season
+
+R01 <- bind_rows(
+  team_performance |>
+    count(season) |>
+    mutate(dataset = "Team Performance", expected = 32),
+
+  qb_performance |>
+    count(season) |>
+    mutate(dataset = "QB Performance", expected = 32),
+
+  team_environment |>
+    count(season) |>
+    mutate(dataset = "Team Environment", expected = 64)
+) |>
+  complete(
+    dataset,
+    season = 2021:2025,
+    fill = list(n = 0)
+  ) |>
+  mutate(
+    expected = if_else(dataset == "Team Environment", 64, 32)
+  ) |>
+  filter(n != expected | !season %in% 2021:2025)
+
+
+# R02: Duplicate team performance observations
+
+R02 <- team_performance |>
+  add_count(season, team) |>
+  filter(n > 1)
+
+
+# R03: Duplicate quarterback observations
+
+R03 <- qb_performance |>
+  add_count(season, team) |>
+  filter(n > 1)
+
+
+# R04: Duplicate environment observations
+
+R04 <- team_environment |>
+  add_count(season, team, environment) |>
+  filter(n > 1)
+
+
+# R05: Missing required values
+# NFL Savant aggregate statistics are treated as optional
+
+R05_Team <- team_performance |>
+  filter(if_any(everything(), is.na))
+
+R05_Environment <- team_environment |>
+  filter(if_any(everything(), is.na))
+
+R05_QB <- qb_performance |>
+  filter(
+    if_any(
+      -c(starts_with("aggregate_"), savant_player_name),
+      is.na
+    )
+  )
+
+
+# R06: Invalid team records
+
+R06 <- team_performance |>
+  filter(
+    wins + losses + ties != games |
+    wins < 0 |
+    losses < 0 |
+    ties < 0
+  )
+
+
+# R07: Incorrect number of games played
+
+R07 <- team_performance |>
+  mutate(
+    expected_games = case_when(
+      season == 2022 & team %in% c("CIN", "BUF") ~ 16,
+      TRUE ~ 17
+    )
+  ) |>
+  filter(games != expected_games)
+
+
+# R08: Incorrect team winning percentages
+
+R08 <- team_performance |>
+  mutate(
+    calculated_win_pct =
+      100 * (wins + 0.5 * ties) / games
+  ) |>
+  filter(
+    win_pct < 0 |
+    win_pct > 100 |
+    abs(win_pct - calculated_win_pct) > 0.000001
+  )
+
+
+# R09: Invalid indoor/outdoor records
+
+R09 <- team_environment |>
+  mutate(
+    calculated_win_pct =
+      100 * (wins + 0.5 * ties) / games
+  ) |>
+  filter(
+    games <= 0 |
+    wins < 0 |
+    losses < 0 |
+    ties < 0 |
+    wins + losses + ties != games |
+    win_pct < 0 |
+    win_pct > 100 |
+    abs(win_pct - calculated_win_pct) > 0.000001
+  )
+
+
+# R10: Invalid quarterback statistics
+
+R10 <- qb_performance |>
+  filter(
+    cap_number < 0 |
+    total_qb_cap < 0 |
+    salary_cap <= 0 |
+    dropbacks <= 0
+  )
+
+
+# R11: Individual QB spending exceeds total QB spending
+
+R11 <- qb_performance |>
+  filter(cap_number > total_qb_cap)
+
+
+# R12: Incorrect salary cap percentages
+
+R12 <- qb_performance |>
+  filter(
+    abs(individual_qb_cap_pct -
+          100 * cap_number / salary_cap) > 0.000001 |
+
+    abs(total_qb_cap_pct -
+          100 * total_qb_cap / salary_cap) > 0.000001
+  )
+
+
+# R13: Incorrect quarterback EPA per dropback
+
+R13 <- qb_performance |>
+  filter(
+    abs(annual_epa_per_play -
+          annual_total_epa / dropbacks) > 0.000001
+  )
+
+
+# R14: Incorrect offensive or defensive EPA
+
+R14 <- team_performance |>
+  filter(
+    offensive_plays <= 0 |
+    defensive_plays <= 0 |
+
+    abs(offensive_epa -
+          offensive_total_epa / offensive_plays) > 0.000001 |
+
+    abs(defensive_epa -
+          defensive_total_epa / defensive_plays) > 0.000001
+  )
+
+
+# R15: Invalid defensive rankings
+
+R15 <- team_performance |>
+  filter(
+    dl_rank < 1 | dl_rank > 32 |
+    lb_rank < 1 | lb_rank > 32 |
+    secondary_rank < 1 | secondary_rank > 32
+  )
+
+
+# R16: Incorrect home-field advantage
+
+R16 <- team_performance |>
+  filter(
+    abs(home_field_advantage -
+          (home_win_pct - away_win_pct)) > 0.000001
+  )
+```
 
 ## Validation table
+```{r Validating any errors}
+Validation_Table <- tibble(
+  Rule = c(
+    "R01", "R02", "R03", "R04",
+    "R05a", "R05b", "R05c",
+    "R06", "R07", "R08", "R09",
+    "R10", "R11", "R12", "R13",
+    "R14", "R15", "R16"
+  ),
 
-The rows that break each rule.
+  Description = c(
+    "Incorrect observations per season",
+    "Duplicate team observations",
+    "Duplicate quarterback observations",
+    "Duplicate environment observations",
+    "Missing team performance values",
+    "Missing environment values",
+    "Missing required quarterback values",
+    "Invalid team records",
+    "Incorrect games played",
+    "Incorrect team winning percentage",
+    "Invalid environment records",
+    "Invalid quarterback statistics",
+    "Individual QB cap exceeds total QB cap",
+    "Incorrect salary cap percentages",
+    "Incorrect QB EPA calculation",
+    "Incorrect team EPA calculation",
+    "Invalid defensive rankings",
+    "Incorrect home-field advantage"
+  ),
+
+  Violations = c(
+    nrow(R01),
+    nrow(R02),
+    nrow(R03),
+    nrow(R04),
+    nrow(R05_Team),
+    nrow(R05_Environment),
+    nrow(R05_QB),
+    nrow(R06),
+    nrow(R07),
+    nrow(R08),
+    nrow(R09),
+    nrow(R10),
+    nrow(R11),
+    nrow(R12),
+    nrow(R13),
+    nrow(R14),
+    nrow(R15),
+    nrow(R16)
+  )
+) |>
+  mutate(
+    Status = if_else(
+      Violations == 0,
+      "PASS",
+      "REVIEW"
+    )
+  )
+
+kable(Validation_Table)
+
+View(Validation_Table)
+
+
+```
+
 
 ## Descriptive summaries
 
-Summary statistics, data quality checks, and exploratory charts.
+# Summary stats:
+summary(qb_performance)
+
+summary(team_performance)
+
+summary(team_environment)
+
+# Data Quality:
+Data_Quality_Table <- tibble(
+  Dataset = c(
+    "QB Performance",
+    "Team Performance",
+    "Team Environment"
+  ),
+
+  Rows = c(
+    nrow(qb_performance),
+    nrow(team_performance),
+    nrow(team_environment)
+  ),
+
+  Columns = c(
+    ncol(qb_performance),
+    ncol(team_performance),
+    ncol(team_environment)
+  ),
+
+  Missing_Values = c(
+    sum(is.na(qb_performance)),
+    sum(is.na(team_performance)),
+    sum(is.na(team_environment))
+  ),
+
+  Duplicate_Rows = c(
+    sum(duplicated(qb_performance)),
+    sum(duplicated(team_performance)),
+    sum(duplicated(team_environment))
+  )
+) |>
+  mutate(
+    Completeness_Pct = round(
+      100 * (1 - Missing_Values / (Rows * Columns)), 2
+    )
+  )
+
+knitr::kable(Data_Quality_Table)
+
+# Draft of visualizations
+ggplot(qb_performance, aes(x = individual_qb_cap_pct)) +
+  geom_histogram(
+    bins = 20,
+    fill = "steelblue",
+    color = "white"
+  ) +
+  labs(
+    title = "Distribution of Primary QB Cap Allocation",
+    x = "Salary Cap Percentage",
+    y = "Frequency"
+  ) +
+  theme_minimal()
+
+
+# Team winning percentage distribution
+
+ggplot(team_performance, aes(y = win_pct)) +
+  geom_boxplot(fill = "steelblue") +
+  labs(
+    title = "Distribution of NFL Team Winning Percentages",
+    x = NULL,
+    y = "Winning Percentage"
+  ) +
+  theme_minimal()
+
+
+# Offensive EPA and winning percentage
+
+ggplot(team_performance,
+       aes(x = offensive_epa, y = win_pct)) +
+  geom_point(alpha = 0.6, color = "steelblue") +
+  labs(
+    title = "Offensive EPA vs. Winning Percentage",
+    x = "Offensive EPA per Play",
+    y = "Winning Percentage"
+  ) +
+  theme_minimal()
+
+
+# Playing environment sample sizes
+
+ggplot(team_environment,
+       aes(x = environment, y = games)) +
+  geom_col(fill = "steelblue") +
+  labs(
+    title = "Team-Game Observations by Environment",
+    x = "Playing Environment",
+    y = "Team-Game Observations"
+  ) +
+  theme_minimal()
+  
+# Merging all spreadsheets into one
+library(writexl)
+
+processed_path <- "~/GitHub/ISA401-Final-Project/data/processed/"
+
+qb_performance <- read.csv(file.path(processed_path, "FINAL_qb_performance.csv"))
+
+team_performance <- read.csv(file.path(processed_path, "FINAL_team_performance.csv"))
+
+team_environment <- read.csv(file.path(processed_path, "FINAL_team_environment.csv"))
+
+# Combine datasets into one workbook
+NFL_Final <- list(
+  QB_Performance = qb_performance,
+  Team_Performance = team_performance,
+  Team_Environment = team_environment
+)
+
+# Export Excel workbook
+write_xlsx(NFL_Final, file.path(processed_path, "FINAL_NFL_Processed_Data.xlsx"))
+
