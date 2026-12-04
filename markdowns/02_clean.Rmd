@@ -10,14 +10,598 @@ output:
 knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE)
 ```
 
-## Read the raw data
+```{r QB Salary Numbers}
+library(tidyverse)
+library(janitor)
 
-Read from `../data/raw/`.
+# Establish file paths
+raw_path <- "~/GitHub/ISA401-Final-Project/data/raw/"
+processed_path <- "~/GitHub/ISA401-Final-Project/data/processed/"
 
-## Clean each source
+# Import raw salary data
+QB_Salaries_21 <- read.csv(paste0(raw_path, "QB_Salaries_21.csv"))
+QB_Salaries_22 <- read.csv(paste0(raw_path, "QB_Salaries_22.csv"))
+QB_Salaries_23 <- read.csv(paste0(raw_path, "QB_Salaries_23.csv"))
+QB_Salaries_24 <- read.csv(paste0(raw_path, "QB_Salaries_24.csv"))
+QB_Salaries_25 <- read.csv(paste0(raw_path, "QB_Salaries_25.csv"))
 
-Types, formats, missing values, duplicates.
+# Combine and clean salary data
+QB_Salaries_All <- bind_rows(
+  QB_Salaries_21 |> mutate(Season = 2021),
+  QB_Salaries_22 |> mutate(Season = 2022),
+  QB_Salaries_23 |> mutate(Season = 2023),
+  QB_Salaries_24 |> mutate(Season = 2024),
+  QB_Salaries_25 |> mutate(Season = 2025)
+) |>
+  clean_names() |>
+  select(season, player, team, cap_number) |>
+  mutate(
+    cap_number = parse_number(as.character(cap_number))
+  )
 
-## Save the cleaned data
+# Aggregate QB spending by team and season
+QB_Team_Spending <- QB_Salaries_All |>
+  group_by(season, team) |>
+  summarise(
+    total_qb_cap = sum(cap_number),
+    qb_count = n_distinct(player),
+    .groups = "drop"
+  ) |>
+  arrange(season, desc(total_qb_cap))
+```
 
-Write to `../data/processed/`.
+```{r NFL Savant Cleaning}
+NFL_Savant_Table <- read.csv(
+  "~/GitHub/ISA401-Final-Project/data/raw/NFL_Savant_Table.csv"
+)
+NFL_Savant_Clean <- NFL_Savant_Table |>
+  janitor::clean_names()
+
+View(NFL_Savant_Clean)
+
+names(NFL_Savant_Clean)
+
+head(NFL_Savant_Clean, 5)
+
+glimpse(NFL_Savant_Clean)
+
+dim(NFL_Savant_Clean)
+
+NFL_Savant_Clean <- NFL_Savant_Table |>
+  janitor::clean_names() |>
+  select(
+    key,
+    name,
+    team,
+    plays,
+    pass_yds,
+    tds,
+    epa_play,
+    cpoe,
+    passer_rating,
+    comp_pct,
+    ypp
+  ) |>
+  rename(
+    player_id = key,
+    player = name,
+    passing_yards = pass_yds,
+    touchdowns = tds,
+    epa_per_play = epa_play,
+    completion_pct = comp_pct,
+    yards_per_play = ypp
+  ) |>
+  mutate(
+    player = str_trim(player),
+    team = str_trim(team),
+    team = recode(
+      team,
+      "LAR" = "LA",
+      "JAC" = "JAX",
+      "WSH" = "WAS"
+    ),
+    total_epa = epa_per_play * plays
+  )
+
+View(NFL_Savant_Clean)
+
+# Check for duplicate players
+NFL_Savant_Clean |>
+  count(player_id) |>
+  filter(n > 1)
+
+# Check for missing values
+NFL_Savant_Clean |>
+  summarise(across(everything(), ~ sum(is.na(.x))))
+
+```
+
+```{r}
+library(tidyverse)
+library(janitor)
+
+# Establish file paths
+
+raw_path <- "~/GitHub/ISA401-Final-Project/data/raw/"
+processed_path <- "~/GitHub/ISA401-Final-Project/data/processed/"
+
+# Import raw NFL schedules
+
+schedules <- read.csv(
+  paste0(raw_path, "NFL_Schedules.csv")
+)
+
+# Clean NFL schedules
+
+Schedules_Clean <- schedules |>
+  janitor::clean_names() |>
+  filter(
+    season %in% 2021:2025,
+    game_type == "REG",
+    !is.na(home_score),
+    !is.na(away_score)
+  ) |>
+  select(
+    game_id,
+    season,
+    week,
+    home_team,
+    away_team,
+    home_score,
+    away_score,
+    location,
+    roof
+  ) |>
+  mutate(
+    environment = case_when(
+      roof %in% c("dome", "closed") ~ "Indoor",
+      roof %in% c("outdoors", "open") ~ "Outdoor",
+      TRUE ~ NA_character_
+    )
+  )
+
+# Create home game observations
+
+Home_Games <- Schedules_Clean |>
+  transmute(
+    game_id,
+    season,
+    week,
+    team = home_team,
+    opponent = away_team,
+    points_scored = home_score,
+    points_allowed = away_score,
+    game_location = if_else(
+      location == "Neutral", "Neutral", "Home"
+    ),
+    environment
+  )
+
+# Create away game observations
+
+Away_Games <- Schedules_Clean |>
+  transmute(
+    game_id,
+    season,
+    week,
+    team = away_team,
+    opponent = home_team,
+    points_scored = away_score,
+    points_allowed = home_score,
+    game_location = if_else(
+      location == "Neutral", "Neutral", "Away"
+    ),
+    environment
+  )
+
+# Combine home and away game observations
+
+Team_Games_Clean <- bind_rows(
+  Home_Games,
+  Away_Games
+) |>
+  mutate(
+    result = case_when(
+      points_scored > points_allowed ~ "W",
+      points_scored < points_allowed ~ "L",
+      TRUE ~ "T"
+    ),
+    win_value = case_when(
+      result == "W" ~ 1,
+      result == "T" ~ 0.5,
+      TRUE ~ 0
+    ),
+    point_differential = points_scored - points_allowed
+  ) |>
+  arrange(season, team, week)
+
+# Calculate annual team records
+
+Team_Records_Clean <- Team_Games_Clean |>
+  group_by(season, team) |>
+  summarise(
+    games = n(),
+    wins = sum(result == "W"),
+    losses = sum(result == "L"),
+    ties = sum(result == "T"),
+    win_pct = mean(win_value) * 100,
+    points_scored = sum(points_scored),
+    points_allowed = sum(points_allowed),
+    point_differential = sum(point_differential),
+    .groups = "drop"
+  ) |>
+  group_by(season) |>
+  mutate(
+    win_rank = min_rank(desc(win_pct))
+  ) |>
+  ungroup() |>
+  arrange(season, win_rank)
+
+# Calculate home and away records
+
+Home_Away_Clean <- Team_Games_Clean |>
+  filter(game_location %in% c("Home", "Away")) |>
+  group_by(season, team, game_location) |>
+  summarise(
+    games = n(),
+    wins = sum(result == "W"),
+    losses = sum(result == "L"),
+    ties = sum(result == "T"),
+    win_pct = mean(win_value) * 100,
+    .groups = "drop"
+  ) |>
+  pivot_wider(
+    names_from = game_location,
+    values_from = c(games, wins, losses, ties, win_pct),
+    names_glue = "{game_location}_{.value}"
+  ) |>
+  janitor::clean_names() |>
+  mutate(
+    home_field_advantage = home_win_pct - away_win_pct
+  )
+
+# Determine each team's typical home environment
+
+Home_Environment_Clean <- Team_Games_Clean |>
+  filter(
+    game_location == "Home",
+    !is.na(environment)
+  ) |>
+  group_by(season, team) |>
+  summarise(
+    indoor_home_games = sum(environment == "Indoor"),
+    outdoor_home_games = sum(environment == "Outdoor"),
+    .groups = "drop"
+  ) |>
+  mutate(
+    typical_environment = case_when(
+      indoor_home_games > outdoor_home_games ~ "Indoor",
+      outdoor_home_games > indoor_home_games ~ "Outdoor",
+      TRUE ~ "Mixed"
+    )
+  )
+
+# Calculate indoor and outdoor records
+
+Environment_Records_Clean <- Team_Games_Clean |>
+  filter(!is.na(environment)) |>
+  group_by(season, team, environment) |>
+  summarise(
+    games = n(),
+    wins = sum(result == "W"),
+    losses = sum(result == "L"),
+    ties = sum(result == "T"),
+    win_pct = mean(win_value) * 100,
+    .groups = "drop"
+  )
+
+
+View(Environment_Records_Clean)
+
+dim(Team_Records_Clean)
+
+dim(Home_Away_Clean)
+
+dim(Home_Environment_Clean)
+
+dim(Environment_Records_Clean)
+
+Team_Records_Clean |>
+  count(season)
+
+Home_Environment_Clean |>
+  count(typical_environment)
+
+Team_Games_Clean |>
+  count(environment)
+```
+
+```{r Play by Play cleaning}
+library(nflreadr)
+library(tidyverse)
+
+pbp <- load_pbp(2021:2025)
+
+PBP_Clean <- pbp |>
+  filter(
+    season %in% 2021:2025,
+    season_type == "REG",
+    play_type %in% c("pass", "run"),
+    !is.na(epa),
+    !is.na(posteam),
+    !is.na(defteam)
+  ) |>
+  select(
+    game_id,
+    play_id,
+    season,
+    week,
+    posteam,
+    defteam,
+    play_type,
+    passer_player_id,
+    passer_player_name,
+    rusher_player_id,
+    rusher_player_name,
+    passer_id,
+    passer,
+    qb_dropback,
+    qb_scramble,
+    epa,
+    interception,
+    fumble_lost
+  )
+
+View(PBP_Clean)
+
+# Calculate annual quarterback performance
+
+QB_Performance_Clean <- PBP_Clean |>
+  filter(qb_dropback == 1) |>
+  mutate(
+    player_id = if_else(
+      qb_scramble == 1,
+      rusher_player_id,
+      coalesce(passer_player_id, passer_id)
+    ),
+    player = if_else(
+      qb_scramble == 1,
+      rusher_player_name,
+      coalesce(passer_player_name, passer)
+    )
+  ) |>
+  filter(!is.na(player_id)) |>
+  group_by(season, team = posteam, player_id) |>
+  summarise(
+    player = first(na.omit(player)),
+    dropbacks = n(),
+    annual_total_epa = sum(epa),
+    annual_epa_per_play = mean(epa),
+    .groups = "drop"
+  ) |>
+  arrange(season, team, desc(dropbacks))
+
+View(QB_Performance_Clean)
+
+# Identify each team's primary QB (classified by who had the most dropbacks for the year)
+
+Primary_QB_Clean <- QB_Performance_Clean |>
+  group_by(season, team) |>
+  arrange(desc(dropbacks), player_id) |>
+  slice_head(n = 1) |>
+  ungroup() |>
+  arrange(season, team)
+
+View(Primary_QB_Clean)
+
+# Annual offensive efficiency
+
+Offensive_EPA_Clean <- PBP_Clean |>
+  group_by(season, team = posteam) |>
+  summarise(
+    offensive_plays = n(),
+    offensive_total_epa = sum(epa),
+    offensive_epa = mean(epa),
+    .groups = "drop"
+  )
+
+View(Offensive_EPA_Clean)
+
+# Annual Defensive Efficiency/EPA
+
+Defensive_EPA_Clean <- PBP_Clean |>
+  group_by(season, team = defteam) |>
+  summarise(
+    defensive_plays = n(),
+    defensive_total_epa = -sum(epa),
+    defensive_epa = -mean(epa),
+    .groups = "drop"
+  )
+
+View(Defensive_EPA_Clean)
+```
+
+```{r Defensive Group associated most with winning}
+dl_players <- nflreadr::load_player_stats(
+  2021:2025,
+  summary_level = "week"
+)
+
+Defensive_Players_Clean <- dl_players |>
+  filter(
+    season %in% 2021:2025,
+    season_type == "REG"
+  ) |>
+  select(
+    season,
+    week,
+    player_id,
+    team,
+    position,
+    position_group,
+    def_sacks,
+    def_qb_hits,
+    def_tackles_for_loss,
+    def_tackles_solo,
+    def_interceptions,
+    def_pass_defended,
+    def_fumbles_forced
+  ) |>
+  mutate(
+    team = recode(
+      team,
+      "LAR" = "LA",
+      "JAC" = "JAX",
+      "WSH" = "WAS"
+    ),
+    defensive_group = case_when(
+      position_group == "DL" ~ "DL",
+      position_group == "LB" ~ "LB",
+      position_group == "DB" ~ "DB",
+      position %in% c("DE", "DT", "NT", "DL", "EDGE") ~ "DL",
+      position %in% c("LB", "ILB", "OLB", "MLB") ~ "LB",
+      position %in% c("CB", "DB", "S", "FS", "SS") ~ "DB",
+      TRUE ~ NA_character_
+    )
+  ) |>
+  filter(!is.na(defensive_group))
+
+View(Defensive_Players_Clean)
+
+# D-Line performance
+
+DLine_Clean <- Defensive_Players_Clean |>
+  filter(defensive_group == "DL") |>
+  group_by(season, team) |>
+  summarise(
+    dl_sacks = sum(def_sacks, na.rm = TRUE),
+    dl_qb_hits = sum(def_qb_hits, na.rm = TRUE),
+    dl_tfl = sum(def_tackles_for_loss, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+View(DLine_Clean)
+
+# Linebacker Performance
+
+Linebackers_Clean <- Defensive_Players_Clean |>
+  filter(defensive_group == "LB") |>
+  group_by(season, team) |>
+  summarise(
+    lb_solo_tackles = sum(def_tackles_solo, na.rm = TRUE),
+    lb_tfl = sum(def_tackles_for_loss, na.rm = TRUE),
+    lb_sacks = sum(def_sacks, na.rm = TRUE),
+    lb_qb_hits = sum(def_qb_hits, na.rm = TRUE),
+    lb_interceptions = sum(def_interceptions, na.rm = TRUE),
+    lb_passes_defended = sum(def_pass_defended, na.rm = TRUE),
+    lb_forced_fumbles = sum(def_fumbles_forced, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+View(Linebackers_Clean)
+
+# Secondary Performance
+
+Secondary_Clean <- Defensive_Players_Clean |>
+  filter(defensive_group == "DB") |>
+  group_by(season, team) |>
+  summarise(
+    db_solo_tackles = sum(def_tackles_solo, na.rm = TRUE),
+    db_tfl = sum(def_tackles_for_loss, na.rm = TRUE),
+    db_interceptions = sum(def_interceptions, na.rm = TRUE),
+    db_passes_defended = sum(def_pass_defended, na.rm = TRUE),
+    db_forced_fumbles = sum(def_fumbles_forced, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+View(Secondary_Clean)
+
+dim(Defensive_Players_Clean)
+
+dim(DLine_Clean)
+
+dim(Linebackers_Clean)
+
+dim(Secondary_Clean)
+
+DLine_Clean |> count(season)
+
+Linebackers_Clean |> count(season)
+
+Secondary_Clean |> count(season)
+
+Defensive_Players_Clean |> count(defensive_group)
+```
+
+```{r}
+# Script to write all data to CSV files
+
+processed_path <- "~/GitHub/ISA401-Final-Project/data/processed/"
+
+write.csv(QB_Salaries_All,
+          paste0(processed_path, "QB_Salaries_All.csv"),
+          row.names = FALSE)
+
+write.csv(QB_Team_Spending,
+          paste0(processed_path, "QB_Team_Spending.csv"),
+          row.names = FALSE)
+
+# NFL Savant Data
+
+write.csv(NFL_Savant_Clean,
+          paste0(processed_path, "NFL_Savant_Clean.csv"),
+          row.names = FALSE)
+
+# Primary Quarterback Performance
+
+write.csv(Primary_QB_Clean,
+          paste0(processed_path, "Primary_QB_Clean.csv"),
+          row.names = FALSE)
+
+# Annual Team Records
+
+write.csv(Team_Records_Clean,
+          paste0(processed_path, "Team_Records_Clean.csv"),
+          row.names = FALSE)
+
+# Home and Away Performance
+
+write.csv(Home_Away_Clean,
+          paste0(processed_path, "Home_Away_Clean.csv"),
+          row.names = FALSE)
+
+# Indoor and Outdoor Performance
+
+write.csv(Home_Environment_Clean,
+          paste0(processed_path, "Home_Environment_Clean.csv"),
+          row.names = FALSE)
+
+write.csv(Environment_Records_Clean,
+          paste0(processed_path, "Environment_Records_Clean.csv"),
+          row.names = FALSE)
+
+# Offensive and Defensive EPA
+
+write.csv(Offensive_EPA_Clean,
+          paste0(processed_path, "Offensive_EPA_Clean.csv"),
+          row.names = FALSE)
+
+write.csv(Defensive_EPA_Clean,
+          paste0(processed_path, "Defensive_EPA_Clean.csv"),
+          row.names = FALSE)
+
+# Defensive Position Group Performance
+
+write.csv(DLine_Clean,
+          paste0(processed_path, "DLine_Clean.csv"),
+          row.names = FALSE)
+
+write.csv(Linebackers_Clean,
+          paste0(processed_path, "Linebackers_Clean.csv"),
+          row.names = FALSE)
+
+write.csv(Secondary_Clean,
+          paste0(processed_path, "Secondary_Clean.csv"),
+          row.names = FALSE)
+```
+
