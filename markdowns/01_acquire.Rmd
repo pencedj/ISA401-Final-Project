@@ -10,17 +10,30 @@ output:
 knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE)
 ```
 
-## Source 1: [name] ([web scraping / API / LLM extraction])
+## Source 1: [nflverse] (R Package/API Properties)
 
-What one row is: [ ]
+What one row is: 
+# What one row is largely depends on which element of the package we're looking at
+## Schedules:Each row is one game played during the NFL regular and postseason
+##season with stats about each team
 
-## Source 2: [name]
+## pbp: pbp shows each play throughout a given game during the NFL season. We will be
+## examining the NFL seasons from 2021-2025 for simplicity and completed data purposes
 
-What one row is: [ ]
+## load_player_stats: Shows individual NFL player performance statistics, covering 
+## offensive, defensive, and special teams production
 
-## Source 3: [name]
+## Source 2: [NFLSavant (CSV file/Web Scraping Properties)]
 
-What one row is: [ ]
+What one row is: 
+## In the CSV file given, one row is one QB matched with their individual stats for their career from 2021-2025 with a minimum of 500 plays ran including efficiency, yards, touchdowns, and other metrics QB's are graded on
+
+
+## Source 3: [OverTheCap (Web Scraping)]
+
+
+What one row is: 
+## One row includes each NFL Quarterback's cap hit throughout a given season to their given team
 
 ## Save the raw data
 

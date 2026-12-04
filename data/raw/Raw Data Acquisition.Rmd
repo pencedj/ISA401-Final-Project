@@ -1,0 +1,103 @@
+---
+title: "Raw Data Acquisition"
+output: html_document
+date: "2026-12-02"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r Load necessary packages & filter out only what we need}
+
+library(nflreadr)
+library(tidyverse)
+library(rvest)
+library(httr2)
+library(knitr)
+
+seasons <- 2021:2025
+```
+
+```{r NFL Savant Table}
+NFL_Savant_Table <- read.csv(
+  ". . . /data/raw/NFL_Savant_Table.csv"
+)
+```
+
+```{r OverTheCap Salaries}
+get_qb_salaries <- function(year) {
+
+  url <- paste0(
+    "https://overthecap.com/position/quarterback/",
+    year
+  )
+
+  page <- httr2::request(url) |>
+    httr2::req_user_agent(
+      "ISA 401 class scraper (fullercr@miamioh.edu)"
+    ) |>
+    httr2::req_perform() |>
+    httr2::resp_body_html()
+
+  tables <- page |>
+    rvest::html_elements(".sortable") |>
+    rvest::html_table()
+
+  as.data.frame(tables[[1]])
+}
+
+QB_Salaries_21 <- get_qb_salaries(2021)
+QB_Salaries_22 <- get_qb_salaries(2022)
+QB_Salaries_23 <- get_qb_salaries(2023)
+QB_Salaries_24 <- get_qb_salaries(2024)
+QB_Salaries_25 <- get_qb_salaries(2025)
+
+```
+
+```{r Play by Play of every NFL season 2021-2025}
+pbp <- nflreadr::load_pbp(seasons)
+```
+
+```{r Schedule and Game results}
+schedules <- nflreadr::load_schedules(seasons)
+```
+
+```{r Player Stats}
+dl_players <- nflreadr::load_player_stats(
+  seasons,
+  summary_level = "week"
+)
+```
+
+```{r Write everything to Excel files to be further processed}
+write.csv(QB_Salaries_21,
+          "~/GitHub/ISA401-Final-Project/data/raw/QB_Salaries_21.csv",
+          row.names = FALSE)
+
+# Export 2022 QB Salaries
+write.csv(QB_Salaries_22,
+          "~/GitHub/ISA401-Final-Project/data/raw/QB_Salaries_22.csv",
+          row.names = FALSE)
+
+# Export 2023 QB Salaries
+write.csv(QB_Salaries_23,
+          "~/GitHub/ISA401-Final-Project/data/raw/QB_Salaries_23.csv",
+          row.names = FALSE)
+
+# Export 2024 QB Salaries
+write.csv(QB_Salaries_24,
+          "~/GitHub/ISA401-Final-Project/data/raw/QB_Salaries_24.csv",
+          row.names = FALSE)
+
+# Export 2025 QB Salaries
+write.csv(QB_Salaries_25,
+          "~/GitHub/ISA401-Final-Project/data/raw/QB_Salaries_25.csv",
+          row.names = FALSE)
+
+# Export NFL Schedules
+write.csv(schedules,
+          "~/GitHub/ISA401-Final-Project/data/raw/NFL_Schedules.csv",
+          row.names = FALSE)
+```
+

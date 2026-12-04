@@ -23,7 +23,8 @@ schedules = load_schedules(seasons)
 
 View(schedules)
 
-pbp = load_pbp()
+pbp = load_pbp(2021:2025)
+view(pbp)
 ```
 
 <<<<<<< HEAD
