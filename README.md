@@ -1,29 +1,17 @@
-# [Project Title]
+# [What Factors Lead to Winning in the NFL?]
 
-ISA 401 Final Project, Fall 2026, Team [9], Section [B]
+ISA 401 Final Project, Fall 2026, Team [9], Section [B] (Nolan Just is Section A)
 
 <!--
-How to use this template (delete this comment block once your team is set up):
 
-1. One teammate clicks "Use this template" > "Create a new repository" on GitHub.
-   Owner: that teammate. Name: something descriptive (for example, ohio-housing-affordability).
-   Visibility: Public.
-2. That teammate opens Settings > Collaborators and adds every other team member.
-3. Every team member clones the new repository in GitHub Desktop (File > Clone repository)
-   to M:\isa401\ and opens project.Rproj in RStudio.
-4. Replace every [bracketed] placeholder below. Keep the headings: they follow the
-   Project page on Canvas, and this README is the index of your final submission.
-
-Never commit API keys. Keep them in a .Renviron file in this folder (already in .gitignore).
--->
 
 ## Submission
 
 | Item | Link |
 |---|---|
-| Dashboard (Tableau Public or Power BI) | [link] |
-| Recorded technical presentation (YouTube, unlisted) | [link] |
-| This repository | [link] |
+| Dashboard (Tableau Public or Power BI) | [https://public.tableau.com/app/profile/dylan.pence/viz/FinalGroupWorkWithStoryboard/WhatDrivesWinningintheNFL] |
+| Recorded technical presentation (YouTube, unlisted) | [https://youtu.be/rUDqbaGrzDw] |
+| This repository | [https://github.com/pencedj/ISA401-Final-Project] |
 
 ## Team
 
