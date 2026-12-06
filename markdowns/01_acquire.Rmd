@@ -37,4 +37,29 @@ What one row is:
 
 ## Save the raw data
 
+```{r Acquisition Setup}
+library(nflreadr)
+library(tidyverse)
+library(rvest)
+library(janitor)
+library(lubridate)
+library(httr2)
+library(knitr)
+
+seasons = 2021:2025
+
+schedules = load_schedules(seasons)
+
+View(schedules)
+
+pbp = load_pbp(2021:2025)
+view(pbp)
+
+defensive_players <- load_player_stats
+view(defensive_players)
+
+# Data Scraping and .csv files are found in data/raw folder
+```
+
+
 Write each source to `../data/raw/`.
