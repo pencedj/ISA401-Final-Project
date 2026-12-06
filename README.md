@@ -1,6 +1,6 @@
 # [Project Title]
 
-ISA 401 Final Project, Fall 2026, Team [number], Section [A or B]
+ISA 401 Final Project, Fall 2026, Team [9], Section [B]
 
 <!--
 How to use this template (delete this comment block once your team is set up):
@@ -40,9 +40,9 @@ and of their `business_intelligence` README with skills they used in this projec
 
 ## The Question
 
-[The research question or business problem, in one or two sentences.]
+[What Really Drives Winning in the NFL?]
 
-[Why it matters, and what makes it interesting or new compared with analyzing an existing dataset.]
+[This is the question every NFL team's management wants to know. While we haven't found a silver bullet, we have analyzed a few factors including indoor vs outdoor advantages, home vs away games, how much teams pay their QB, and which defensive position group has the most impact on winning. Together, these findings have helped us put together a few conclusions that would be valuable to an NFL team manager that could help them to make sure their teams know what makes a winning team.]
 
 ## Data Sources
 
@@ -51,9 +51,9 @@ LLM extraction from text).
 
 | Source | Link | Method | One row is | Code |
 |---|---|---|---|---|
-| [name] | [url] | [web scraping / API / LLM extraction] | [one listing on one date] | `markdowns/01_acquire.Rmd` |
-| [name] | [url] | [ ] | [ ] | [ ] |
-| [name] | [url] | [ ] | [ ] | [ ] |
+| [NFL Savant] | [[url](https://www.nflsavant.com/explore?q=eyJncm91cEJ5IjoicGFzc2VyIiwibWV0cmljcyI6WyJwbGF5cyIsInBsYXlfcGN0IiwicGFzc195ZHMiLCJ0ZHMiLCJlcGFfcGxheSIsImNwb2UiLCJ5YXJkcyIsInBhc3NfdGRzIiwieXBwIl0sImZpbHRlcnMiOlt7ImlkIjoxLCJmaWVsZCI6InFiX2Ryb3BiYWNrIiwib3AiOiJpcyIsInZhbHVlIjp0cnVlfSx7ImlkIjoyLCJmaWVsZCI6InNlYXNvbiIsIm9wIjoiPSIsInZhbHVlIjoyMDI2fV0sImhhdmluZyI6eyJtZXRyaWMiOiJwbGF5cyIsIm9wIjoiPj0iLCJ2YWx1ZSI6MTAwfSwic29ydCI6eyJpZCI6ImVwYV9wbGF5IiwiZGlyIjoiZGVzYyJ9LCJsaW1pdCI6NTB9)] | [web scraping] | [one listing on one date] | `markdowns/01_acquire.Rmd` |
+| [Over The Cap] | [[url](https://overthecap.com/position/quarterback/2025)] | [Dowloaded CSV file ] | [ ] | [ ] |
+| [nflverse] | [N/A] | [Install R Package ] | [ ] | [ ] |
 
 ## Pipeline
 
