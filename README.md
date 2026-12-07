@@ -56,34 +56,32 @@ Raw files go in `data/raw/`; the cleaned and merged files go in `data/processed/
 
 ## How to Reproduce
 
-1. R version: [4.x.x]. Packages: [list them, or point to the setup chunk that installs them].
+1. R version: [4.6.1]. Packages: [Listed in the acquire Rmd].
 2. API keys: create a `.Renviron` file in this folder with these names (values are your own):
-   - `[KEY_NAME]=`
+   - `N/A
 3. Knit the four files in `markdowns/` in order, 01 to 04.
 
 ## The Final Dataset
 
-- File: `data/processed/[name].csv`
-- One row is: [ ]
-- Rows and columns: [ ]
+- File: `data/processed/[FINAL_NFL_Processed_Data].csv`
+- One row is: [One team's QB stats and money allocated for the season with respect to the starter, One Team's Performance from one NFL Season, and One Team's record in a given season as well as their home and away records]
 
-| Column | Type | Description | Source |
-|---|---|---|---|
-| [ ] | [ ] | [ ] | [ ] |
 
 ## Data Issues and How We Handled Them
 
-[Missing values, inconsistent formats, duplicate records, mismatched keys: what you found and what you did.]
+We had to adjust some mismatched info for players that were traded/released midseason such as
+Daniel Jones and Baker Mayfield. We had to re-match their salaires from their old teams
+to their new teams for data continuity among sources.
 
 ## Validation Table
 
 The observations that break an expected rule (impossible values, duplicates, invalid labels or
 codes, failed joins). Produced in `markdowns/04_validate.Rmd`.
 
-| Rule | Rows that break it | What we did |
-|---|---|---|
-| [ ] | [ ] | [ ] |
+N/A, we passed validations
 
 ## Limitations
 
-[Assumptions, gaps in the data, and what the dataset cannot answer.]
+[We had to make our own calculations/assumptions for defensive metrics by position group.
+Also, since we're using data for simplicity from 2021-2026, the data isn't exactly the best
+for a thorough statsistical analysis]
