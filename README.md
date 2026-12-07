@@ -17,7 +17,7 @@ ISA 401 Final Project, Fall 2026, Team [9], Section [B] (Nolan Just is Section A
 
 | Member | What I built | Portfolio project entry |
 |---|---|---|
-| [Dylan Pence] | [Cleaned the data from the web scrapes and R Packages into neat and tidy data as well as consolidated all data into one spreadshee, made visuals 5 and 6, organized the storyboard from a draft on slides, recorded technical presentation] | [https://USERNAME.github.io/portfolio/#...] |
+| [Dylan Pence] | [Cleaned the data from the web scrapes and R Packages into neat and tidy data as well as consolidated all data into one spreadshee, made visuals 5 and 6, organized the storyboard from a draft on slides, recorded technical presentation] | [https://pencedj.github.io/portfolio/] |
 | [Greyson Nicholl] | [Used nflverse r package to get data on home vs away game advantage and offensive/deffensive efficency effecting win percentage. Also made made and analyzed visual 1] | [https://greysonnicholl.github.io/portfolio/ ] |
 | [Nolan Just] | [Used R to analyze indoor vs outdoor performance , turnover differential, offensive/defensive effieciency, and which defensive position group is most associated with winning. Created defensive efficiency metrics and visuals in Tableau, helped organize all workbooks in into one master workbook, and helped create the final presentation. ] | [https://nolanjust1.github.io/nolanportfolio/ ] |
 | [Chase Fuller] | [Obtained data by scraping data from overthecap.com regarding QB salaries and obtaining the csv file for the data on the NFL Savant page. Created and analyzed data visual 2 which covers how much a team pays their QB contributes to winning by using cleaned scraped data. Also helped write the readme file. ] | [https://github.com/pencedj/ISA401-Final-Project.git ] |
@@ -47,10 +47,10 @@ LLM extraction from text).
 
 | Step | File | What it does |
 |---|---|---|
-| 1. Acquire | `markdowns/01_acquire.Rmd` | [ ] |
-| 2. Clean and transform | `markdowns/02_clean.Rmd` | [ ] |
-| 3. Merge | `markdowns/03_merge.Rmd` | [ ] |
-| 4. Validate and summarize | `markdowns/04_validate.Rmd` | [ ] |
+| 1. Acquire | `markdowns/01_acquire.Rmd/Web Scraping (NFL Savant).Rmd` | [Shows where/how we acquired our data] |
+| 2. Clean and transform | `markdowns/02_clean.Rmd` | [Cleans the data into several excel sheets based off the information we gathered and checks for duplicate entries] |
+| 3. Merge | `markdowns/03_merge.Rmd` | [Puts all info from all the Excel sheets into 3 workbooks depending on the category it has. Also examined mismatches through merging] |
+| 4. Validate and summarize | `markdowns/04_validate.Rmd` | [Made sure there wer eno data continuity errors and then combined 3 workbooks into one for analysis on Tableau] |
 
 Raw files go in `data/raw/`; the cleaned and merged files go in `data/processed/`.
 
