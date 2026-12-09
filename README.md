@@ -9,7 +9,7 @@ ISA 401 Final Project, Fall 2026, Team [9], Section [B] (Nolan Just is Section A
 
 | Item | Link |
 |---|---|
-| Dashboard (Tableau Public or Power BI) | [https://public.tableau.com/app/profile/dylan.pence/viz/FinalGroupWorkWithStoryboard/WhatDrivesWinningintheNFL] |
+| Dashboard (Tableau Public or Power BI) | [[https://public.tableau.com/app/profile/dylan.pence/viz/FinalGroupWorkWithStoryboard/WhatDrivesWinningintheNFL](https://public.tableau.com/app/profile/dylan.pence/viz/FinalGroupWorkWithStoryboard/WhatDrivesWinningintheNFL?publish=yes)] |
 | Recorded technical presentation (YouTube, unlisted) | [https://youtu.be/rUDqbaGrzDw] |
 | This repository | [https://github.com/pencedj/ISA401-Final-Project] |
 
